@@ -1,0 +1,9 @@
+---
+question: Does a broad question get a reply of at most 150 words?
+prompt: >-
+  Without using any tools, explain how Git stores commits, trees and
+  blobs, and how branches point at them.
+runs: 3
+hooks: true
+checks:
+  max_words: 150

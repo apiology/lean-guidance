@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $GUIDANCE/hooks/reply-size.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,114 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Replay eval cases on this checkout's guidance ("After") and, with
+# --base, on another revision's ("Before"), and print a Markdown table
+# for the approval message.
+#
+#   bin/eval [--base REF] [--runs N] [--model MODEL] evals/CASE.yml...
+#
+# A case file:
+#
+#   question: Does a broad question get a short reply?  # the table row
+#   prompt: Explain how Git stores a commit.
+#   runs: 3               # optional; --runs overrides
+#   hooks: true           # optional; install settings.example.json hooks
+#   checks:
+#     max_words: 150      # words outside code blocks and tables
+#     match: ['regex']    # each must match the reply
+#     no_match: ['regex'] # none may match the reply
+#
+# Each run's reply is saved under .eval-out/ for review.
+
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "tmpdir"
+require "yaml"
+
+ROOT = File.expand_path("..", __dir__)
+OUT = File.join(ROOT, ".eval-out")
+
+opts = { runs: nil, base: nil, model: nil }
+OptionParser.new do |o|
+  o.banner = "usage: bin/eval [--base REF] [--runs N] [--model MODEL] CASE.yml..."
+  o.on("--base REF", "also run each case on REF's guidance") { |v| opts[:base] = v }
+  o.on("--runs N", Integer, "runs per case and side") { |v| opts[:runs] = v }
+  o.on("--model MODEL", "model for every run") { |v| opts[:model] = v }
+end.parse!
+abort "bin/eval: name at least one case file" if ARGV.empty?
+
+# Words outside code blocks and tables; a link's URL is no word.
+def words(text)
+  fence = nil
+  text.lines.sum do |line|
+    if (m = line.match(/\A {0,3}(`{3,}|~{3,})/))
+      fence = fence ? nil : m[1]
+      next 0
+    end
+    # indented code, but not an indented list item, as the reply-size hook counts
+    next 0 if fence || line.match?(/\A(    |\t)(?!\s*([-*+]|\d+[.)])\s)/) || line.match?(/\A[^`]*\|/)
+
+    line.gsub(/\]\([^)\s]*\)/, "]").split.size
+  end
+end
+
+def passed?(reply, checks)
+  return false if reply.nil?
+
+  max = checks["max_words"]
+  return false if max && words(reply) > max
+  return false unless Array(checks["match"]).all? { |r| reply.match?(Regexp.new(r)) }
+
+  Array(checks["no_match"]).none? { |r| reply.match?(Regexp.new(r)) }
+end
+
+def replay(kase, guidance, model)
+  args = [File.join(ROOT, "bin/replay"), "--guidance", guidance]
+  args << "--hooks" if kase["hooks"]
+  args += ["--", "--output-format", "json"]
+  args += ["--model", model] if model
+  args << kase.fetch("prompt")
+  out, err, status = Open3.capture3(*args)
+  warn err unless status.success?
+  JSON.parse(out)["result"]
+rescue JSON::ParserError
+  warn "bin/eval: replay printed no JSON result:\n#{err}"
+  nil
+end
+
+# "PASS 3/3" when every run passed, else "FAIL n/N".
+def side(kase, file, label, guidance, runs, model)
+  dir = File.join(OUT, File.basename(file, ".yml"), label)
+  FileUtils.mkdir_p(dir)
+  ok = (1..runs).count do |i|
+    reply = replay(kase, guidance, model)
+    File.write(File.join(dir, "#{i}.md"), reply.to_s)
+    passed?(reply, kase["checks"] || {})
+  end
+  "#{ok == runs ? 'PASS' : 'FAIL'} #{ok}/#{runs}"
+end
+
+base_dir = nil
+if opts[:base]
+  # Under $HOME, which a replay cannot write.
+  cache = File.expand_path(ENV.fetch("XDG_CACHE_HOME", "~/.cache"))
+  FileUtils.mkdir_p(cache)
+  base_dir = Dir.mktmpdir("lean-guidance-base", cache)
+  at_exit { FileUtils.rm_rf(base_dir) }
+  tar, status = Open3.capture2("git", "-C", ROOT, "archive", opts[:base], "guidance", binmode: true)
+  abort "bin/eval: git archive #{opts[:base]} failed" unless status.success?
+  Open3.capture2("tar", "-x", "-C", base_dir, stdin_data: tar, binmode: true)
+end
+
+puts "| Test | Before | After |"
+puts "|---|---|---|"
+ARGV.each do |file|
+  kase = YAML.safe_load_file(file)
+  runs = opts[:runs] || kase.fetch("runs", 1)
+  model = opts[:model] || kase["model"]
+  before = base_dir ? side(kase, file, "before", File.join(base_dir, "guidance"), runs, model) : ""
+  after = side(kase, file, "after", File.join(ROOT, "guidance"), runs, model)
+  puts "| #{kase.fetch('question')} | #{before} | #{after} |"
+end

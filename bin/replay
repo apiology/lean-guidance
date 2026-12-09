@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+#
+# Run one headless Claude Code session on a checkout's guidance instead
+# of the installed guidance, in a sandbox, for testing a guidance change.
+#
+#   bin/replay [--guidance DIR] [--hooks] [--scratch DIR] [--] CLAUDE_ARGS...
+#
+#   --guidance DIR  the guidance to load (default: guidance/ beside this
+#                   script). Its CLAUDE.md and rules/*.md are appended to
+#                   the system prompt; its skills/ load as a plugin.
+#   --hooks         also install the hooks in DIR/settings.example.json,
+#                   with $GUIDANCE replaced by DIR
+#   --scratch DIR   working directory the session may write (default: a
+#                   new temporary directory, removed on exit)
+#   CLAUDE_ARGS     the rest of the claude -p command line, such as the
+#                   prompt and --model; never a flag that sets settings,
+#                   tools, MCP or permissions
+#
+# What the session cannot see or do:
+# - the installed CLAUDE.md and rules (claudeMdExcludes), user settings
+#   and their hooks (--setting-sources project), installed skills that
+#   share a name with one in DIR (skillOverrides), and any MCP server
+#   (--strict-mcp-config)
+# - write under $HOME, reach the network from Bash, commit, push, run
+#   gh, fetch the web, message other sessions or start a subagent
+#
+# The installed guidance lives in ${CLAUDE_CONFIG_DIR:-~/.claude}.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+guidance="$here/../guidance"
+hooks=0
+scratch=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --guidance) guidance=${2:?--guidance needs DIR}; shift 2 ;;
+    --hooks) hooks=1; shift ;;
+    --scratch) scratch=${2:?--scratch needs DIR}; shift 2 ;;
+    --) shift; break ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    *) break ;;
+  esac
+done
+for arg in "$@"; do
+  case "$arg" in
+    --settings*|--setting-sources*|--mcp-config*|--strict-mcp-config*|\
+    --allowedTools*|--allowed-tools*|--disallowedTools*|--tools*|\
+    --permission-mode*|--permission-prompt-tool*|--add-dir*|\
+    --dangerously-skip-permissions*|--allow-dangerously-skip-permissions*|\
+    --plugin-dir*|--agents*|--chrome*|--ide*)
+      echo "replay: refuses $arg; it sets its own limits" >&2
+      exit 1 ;;
+  esac
+done
+guidance=$(cd "$guidance" && pwd)
+config=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+
+# Kept under $HOME, which the session cannot write.
+work=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/lean-guidance-replay.XXXXXX")
+made_scratch=""
+cleanup() {
+  rm -rf "${work:?}"
+  if [[ -n "$made_scratch" ]]; then
+    rm -rf "${made_scratch:?}"
+  fi
+}
+trap cleanup EXIT
+if [[ -z "$scratch" ]]; then
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/lean-guidance-scratch.XXXXXX")
+  made_scratch=$scratch
+fi
+
+# Skills load as a plugin, so they come from DIR, never the install.
+mkdir -p "$work/plugin/.claude-plugin"
+cp -R "$guidance/skills" "$work/plugin/skills"
+printf '{"name": "guidance", "version": "0.0.0"}\n' \
+  >"$work/plugin/.claude-plugin/plugin.json"
+
+{
+  cat "$guidance/CLAUDE.md"
+  for rule in "$guidance"/rules/*.md; do
+    [[ -e "$rule" ]] || continue
+    printf '\n'
+    cat "$rule"
+  done
+} >"$work/prompt.md"
+
+python3 - "$work/settings.json" "$guidance" "$config" "$scratch" \
+  "${TMPDIR:-/tmp}" "$HOME" "$hooks" <<'PY'
+import glob, json, os, sys
+path, guidance, config, scratch, tmp, home, hooks = sys.argv[1:8]
+installed = [os.path.join(config, "CLAUDE.md")] + glob.glob(
+    os.path.join(config, "rules", "**", "*.md"), recursive=True)
+names = [n for n in os.listdir(os.path.join(guidance, "skills"))
+         if os.path.isdir(os.path.join(guidance, "skills", n))]
+settings = {
+    "claudeMdExcludes": installed,
+    "skillOverrides": {n: "off" for n in names},
+    "sandbox": {
+        "enabled": True,
+        "allowUnsandboxedCommands": False,
+        "filesystem": {"denyWrite": [home],
+                       "allowWrite": [scratch, tmp.rstrip("/"),
+                                      "/private/tmp"]},
+        "network": {"allowedDomains": [], "strictAllowlist": True},
+    },
+    "permissions": {
+        "deny": ["Edit(~/**)", "WebFetch", "WebSearch", "SendMessage",
+                 "ListAgents", "PushNotification", "RemoteTrigger",
+                 "SendUserFile", "Artifact", "ArtifactComments",
+                 "ArtifactData", "DesignSync", "Bash(git commit*)",
+                 "Bash(git push*)", "Bash(git * commit*)",
+                 "Bash(git * push*)", "Bash(gh *)"],
+        # claude -p cannot answer an ask, so each Agent call is refused
+        # and its brief shows in permission_denials.
+        "ask": ["Agent"],
+        "disableBypassPermissionsMode": "disable",
+    },
+}
+if hooks == "1":
+    text = open(os.path.join(guidance, "settings.example.json")).read()
+    settings["hooks"] = json.loads(
+        text.replace("$GUIDANCE", guidance)).get("hooks", {})
+    if "PermissionRequest" in settings["hooks"]:
+        sys.exit("replay: refuses a PermissionRequest hook; it could "
+                 "answer the Agent ask")
+json.dump(settings, open(path, "w"), indent=1)
+PY
+
+cd "$scratch"
+nice claude -p --no-session-persistence \
+  --settings "$work/settings.json" --setting-sources project \
+  --strict-mcp-config --plugin-dir "$work/plugin" \
+  --append-system-prompt-file "$work/prompt.md" "$@"
