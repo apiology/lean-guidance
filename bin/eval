@@ -47,7 +47,7 @@ def words(text)
       fence = fence ? nil : m[1]
       next 0
     end
-    # indented code, but not an indented list item, as the reply-size hook counts
+    # indented code, but not an indented list item
     next 0 if fence || line.match?(/\A(    |\t)(?!\s*([-*+]|\d+[.)])\s)/) || line.match?(/\A[^`]*\|/)
 
     line.gsub(/\]\([^)\s]*\)/, "]").split.size
