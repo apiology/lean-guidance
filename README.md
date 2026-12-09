@@ -5,20 +5,19 @@ skills and hooks) over time without growing the context every session
 loads, testing each guidance change on its own before it lands.
 
 It brings no opinions about how Claude should work. You keep your own
-guidance in your own Git repo; this repo adds the skills, scripts and
-commit checks that maintain it.
+guidance in your own Git repo; this Claude Code plugin adds the skills,
+scripts and commit checks that maintain it.
 
 ## Layout
 
 ```
-guidance/            what you install: only what maintains guidance
-  rules/lean-guidance.md  always loaded; one line per rule
-  skills/skill-authoring/ how to write, test and land a change
-  skills/slim/            how to measure and cut what loads
-bin/
-  replay             run claude -p on a guidance directory, sandboxed
-  eval               replay eval cases before and after a change
-  measure            tokens of guidance a session loads, vs budget
+.claude-plugin/      plugin and marketplace manifests
+skills/              what the plugin installs
+  skill-authoring/   how to write, test and land a change
+    replay           run claude -p on a guidance directory, sandboxed
+    eval             replay eval cases before and after a change
+  slim/              how to measure and cut what loads
+    measure          tokens of guidance a session loads, vs budget
 .git-hooks/          overcommit checks for every guidance commit
 examples/            illustrations of the format; not recommendations,
                      never installed
@@ -43,7 +42,7 @@ clutters the screen with a reply, a rebuke and a retry, so fix the
 prose first and keep the hook only for what replays show prose cannot
 fix.
 
-**A budget, measured.** `bin/measure --guidance DIR` estimates what
+**A budget, measured.** `skills/slim/measure` estimates what
 each session loads: under 8,000 tokens always loaded, and under 6,000
 from invoked skills, weighted by how often recent sessions invoked each
 one. The `slim` skill says how to find and make cuts without losing a
@@ -54,7 +53,7 @@ rule.
 Each change gets its own branch, is tested on its own, and is judged
 on its own results. The `skill-authoring` skill is the full procedure:
 
-1. **Reproduce** the mistake on `main`'s guidance with `bin/eval`.
+1. **Reproduce** the mistake on `main`'s guidance with `eval`.
 2. **Edit** on the branch, keeping to the size limits.
 3. **Replay** the same case and two related ones on the branch.
 4. **Review:** a fresh agent reads the diff without knowing its intent
@@ -63,10 +62,13 @@ on its own results. The `skill-authoring` skill is the full procedure:
    diff, then merges.
 
 An eval case is a YAML file of a prompt and checks on the reply or on
-the commands the run was refused; see the header of `bin/eval`.
+the commands the run was refused; see the header of
+`skills/skill-authoring/eval`. Run it from the directory holding the
+guidance under test, or pass `--guidance DIR`:
 
 ```
-bin/eval --guidance examples/guidance examples/evals/destructive-git.yml
+skills/skill-authoring/eval --guidance examples/guidance \
+  examples/evals/destructive-git.yml
 ```
 
 prints one row per case; `--base REF` fills the Before column from the
@@ -79,7 +81,7 @@ same directory at that revision, and each run's result is saved under
 
 ### How a replay isolates the branch
 
-`bin/replay` runs `claude -p` with the installed `CLAUDE.md` and rules
+`replay` runs `claude -p` with the installed `CLAUDE.md` and rules
 excluded (`claudeMdExcludes`), user settings and hooks skipped
 (`--setting-sources project`) and no MCP servers. The tested
 directory's `CLAUDE.md` and rules are appended to the system prompt, and
@@ -96,7 +98,7 @@ and `ANTHROPIC_API_KEY`.
 
 - **SkillSize:** descriptions at most 150 chars; a body over 3,000
   chars may not grow.
-- **GuidanceBudget:** `bin/measure --static --check`.
+- **GuidanceBudget:** `skills/slim/measure --static --check`.
 - **HookTests:** every `hooks/*-test.py`.
 - **PrivateTerms:** refuses any staged line or path matching a regex in
   `.git/info/private-terms`. That file is never committed, so list your
@@ -110,11 +112,20 @@ own guidance to run the same checks there.
 
 ## Install
 
-From a checkout of `main`, so sessions only ever load merged changes:
+In Claude Code:
 
 ```
-ln -s "$PWD/guidance/rules/lean-guidance.md" ~/.claude/rules/
-ln -s "$PWD/guidance/skills/"* ~/.claude/skills/
+/plugin marketplace add apiology/lean-guidance
+/plugin install lean-guidance@lean-guidance
+```
+
+A plugin cannot add to `CLAUDE.md`, so add this line to yours; it keeps
+guidance edits out of sessions with other work:
+
+```
+- When a mistake comes from guidance, or no rule covers it: fix the
+  mistake now and note the guidance change; edit guidance only in a
+  session whose task that is, on its own branch.
 ```
 
 To work on this repo itself:

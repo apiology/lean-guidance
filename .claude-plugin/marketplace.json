@@ -1,0 +1,14 @@
+{
+  "name": "lean-guidance",
+  "description": "The lean-guidance plugin: improve Claude Code guidance without growing what every session loads.",
+  "owner": {
+    "name": "apiology"
+  },
+  "plugins": [
+    {
+      "name": "lean-guidance",
+      "description": "Improve Claude Code guidance over time: test each change on its own and keep what every session loads within a context budget.",
+      "source": "./"
+    }
+  ]
+}

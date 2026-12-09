@@ -12,7 +12,8 @@ PreCommit:
     enabled: true
     description: 'Check what every session loads against its token budget'
     include:
-      - 'guidance/**/*'
+      - 'skills/**/*'
+      - 'examples/guidance/**/*'
   PrivateTerms:
     enabled: true
     description: 'Refuse terms listed in .git/info/private-terms'
@@ -25,7 +26,7 @@ PreCommit:
     enabled: true
     on_warn: fail
     include:
-      - 'bin/replay'
+      - 'skills/skill-authoring/replay'
       - '**/*.sh'
   YamlLint:
     enabled: true

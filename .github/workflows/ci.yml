@@ -15,9 +15,9 @@ jobs:
       - name: Hook tests
         run: for t in examples/guidance/hooks/*-test.py; do python3 "$t"; done
       - name: Guidance budget
-        run: bin/measure --static --check
+        run: skills/slim/measure --static --check
       - name: Script syntax
         run: |
-          ruby -c bin/eval bin/measure .git-hooks/pre_commit/*.rb
-          bash -n bin/replay
-          shellcheck bin/replay
+          ruby -c skills/skill-authoring/eval skills/slim/measure .git-hooks/pre_commit/*.rb
+          bash -n skills/skill-authoring/replay
+          shellcheck skills/skill-authoring/replay

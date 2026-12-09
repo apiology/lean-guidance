@@ -5,7 +5,7 @@ passed in every run. Send these parts, in this order:
 
 1. `Decision: approve the <topic> guidance change?`
 2. Half a line naming the problem the change solves.
-3. The `bin/eval` table, one row per case, plus a row for
+3. The `eval` table, one row per case, plus a row for
    `overcommit --run`:
 
    | Test | Before | After |

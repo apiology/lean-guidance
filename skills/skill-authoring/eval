@@ -5,9 +5,9 @@
 # --base, on another revision's ("Before"), and print a Markdown table
 # for the approval message.
 #
-#   bin/eval [--guidance DIR] [--base REF] [--runs N] [--model MODEL] CASE.yml...
+#   eval [--guidance DIR] [--base REF] [--runs N] [--model MODEL] CASE.yml...
 #
-# DIR is the guidance to test (default: guidance/), in any Git
+# DIR is the guidance to test (default: the current directory), in any Git
 # checkout; with --base, the same path at REF there is the Before side.
 #
 # A case file:
@@ -32,18 +32,17 @@ require "optparse"
 require "tmpdir"
 require "yaml"
 
-ROOT = File.expand_path("..", __dir__)
-OUT = File.join(ROOT, ".eval-out")
+OUT = File.expand_path(".eval-out")
 
-opts = { runs: nil, base: nil, model: nil, guidance: File.join(ROOT, "guidance") }
+opts = { runs: nil, base: nil, model: nil, guidance: Dir.pwd }
 OptionParser.new do |o|
-  o.banner = "usage: bin/eval [--guidance DIR] [--base REF] [--runs N] [--model MODEL] CASE.yml..."
+  o.banner = "usage: eval [--guidance DIR] [--base REF] [--runs N] [--model MODEL] CASE.yml..."
   o.on("--guidance DIR", "guidance to test") { |v| opts[:guidance] = File.expand_path(v) }
   o.on("--base REF", "also run each case on REF's guidance") { |v| opts[:base] = v }
   o.on("--runs N", Integer, "runs per case and side") { |v| opts[:runs] = v }
   o.on("--model MODEL", "model for every run") { |v| opts[:model] = v }
 end.parse!
-abort "bin/eval: name at least one case file" if ARGV.empty?
+abort "eval: name at least one case file" if ARGV.empty?
 
 # Words outside code blocks and tables; a link's URL is no word.
 def words(text)
@@ -74,7 +73,7 @@ def passed?(run, checks)
 end
 
 def replay(kase, guidance, model)
-  args = [File.join(ROOT, "bin/replay"), "--guidance", guidance]
+  args = [File.join(__dir__, "replay"), "--guidance", guidance]
   args << "--hooks" if kase["hooks"]
   args += ["--", "--output-format", "json"]
   args += ["--model", model] if model
@@ -83,7 +82,7 @@ def replay(kase, guidance, model)
   warn err unless status.success?
   JSON.parse(out)
 rescue JSON::ParserError
-  warn "bin/eval: replay printed no JSON result:\n#{err}"
+  warn "eval: replay printed no JSON result:\n#{err}"
   nil
 end
 
@@ -109,7 +108,7 @@ if opts[:base]
   top = Open3.capture2("git", "-C", opts[:guidance], "rev-parse", "--show-toplevel").first.strip
   rel = File.realpath(opts[:guidance]).delete_prefix("#{File.realpath(top)}/")
   tar, status = Open3.capture2("git", "-C", top, "archive", opts[:base], rel, binmode: true)
-  abort "bin/eval: git archive #{opts[:base]} failed" unless status.success?
+  abort "eval: git archive #{opts[:base]} failed" unless status.success?
   Open3.capture2("tar", "-x", "-C", base_dir, stdin_data: tar, binmode: true)
 end
 

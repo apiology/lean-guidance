@@ -3,9 +3,9 @@
 
 # Estimate the tokens (chars / 4) of guidance a session loads.
 #
-#   bin/measure [--guidance DIR] [--transcripts DIR] [--static] [--check]
+#   measure [--guidance DIR] [--transcripts DIR] [--static] [--check]
 #
-#   --guidance DIR     guidance to measure (default: guidance/ beside bin/)
+#   --guidance DIR     guidance to measure (default: the current directory)
 #   --transcripts DIR  session transcripts (*.jsonl, any depth) to weight
 #                      invoked skills by how often recent sessions used
 #                      them; default ${CLAUDE_CONFIG_DIR:-~/.claude}/projects
@@ -25,7 +25,7 @@ INVOKED_TARGET = 6_000
 SESSIONS = 50
 
 opts = {
-  guidance: File.expand_path("../guidance", __dir__),
+  guidance: Dir.pwd,
   transcripts: File.join(ENV.fetch("CLAUDE_CONFIG_DIR", File.expand_path("~/.claude")), "projects"),
   check: false,
   static: false,

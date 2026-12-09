@@ -3,10 +3,10 @@
 # Run one headless Claude Code session on a checkout's guidance instead
 # of the installed guidance, in a sandbox, for testing a guidance change.
 #
-#   bin/replay [--guidance DIR] [--hooks] [--scratch DIR] [--] CLAUDE_ARGS...
+#   replay [--guidance DIR] [--hooks] [--scratch DIR] [--] CLAUDE_ARGS...
 #
-#   --guidance DIR  the guidance to load (default: guidance/ beside this
-#                   script). Its CLAUDE.md, if any, and rules/*.md are
+#   --guidance DIR  the guidance to load (default: the current
+#                   directory). Its CLAUDE.md, if any, and rules/*.md are
 #                   appended to the system prompt; its skills/ load as a
 #                   plugin.
 #   --hooks         also install the hooks in DIR/settings.example.json,
@@ -29,8 +29,7 @@
 
 set -euo pipefail
 
-here=$(cd "$(dirname "$0")" && pwd)
-guidance="$here/../guidance"
+guidance=$PWD
 hooks=0
 scratch=""
 while [[ $# -gt 0 ]]; do
@@ -74,7 +73,10 @@ fi
 
 # Skills load as a plugin, so they come from DIR, never the install.
 mkdir -p "$work/plugin/.claude-plugin"
-cp -R "$guidance/skills" "$work/plugin/skills"
+mkdir -p "$work/plugin/skills"
+if [[ -d "$guidance/skills" ]]; then
+  cp -R "$guidance/skills/." "$work/plugin/skills/"
+fi
 printf '{"name": "guidance", "version": "0.0.0"}\n' \
   >"$work/plugin/.claude-plugin/plugin.json"
 
@@ -95,8 +97,9 @@ import glob, json, os, sys
 path, guidance, config, scratch, tmp, home, hooks = sys.argv[1:8]
 installed = [os.path.join(config, "CLAUDE.md")] + glob.glob(
     os.path.join(config, "rules", "**", "*.md"), recursive=True)
-names = [n for n in os.listdir(os.path.join(guidance, "skills"))
-         if os.path.isdir(os.path.join(guidance, "skills", n))]
+skills = os.path.join(guidance, "skills")
+names = [n for n in os.listdir(skills) if os.path.isdir(os.path.join(skills, n))
+         ] if os.path.isdir(skills) else []
 settings = {
     "claudeMdExcludes": installed,
     "skillOverrides": {n: "off" for n in names},
