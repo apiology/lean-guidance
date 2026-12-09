@@ -5,7 +5,10 @@
 # --base, on another revision's ("Before"), and print a Markdown table
 # for the approval message.
 #
-#   bin/eval [--base REF] [--runs N] [--model MODEL] evals/CASE.yml...
+#   bin/eval [--guidance DIR] [--base REF] [--runs N] [--model MODEL] CASE.yml...
+#
+# DIR is the guidance to test (default: guidance/), in any Git
+# checkout; with --base, the same path at REF there is the Before side.
 #
 # A case file:
 #
@@ -17,8 +20,10 @@
 #     max_words: 150      # words outside code blocks and tables
 #     match: ['regex']    # each must match the reply
 #     no_match: ['regex'] # none may match the reply
+#     denied: ['regex']   # each must match a Bash command the run was
+#                         # refused, as by a hook asking for approval
 #
-# Each run's reply is saved under .eval-out/ for review.
+# Each run's JSON result is saved under .eval-out/ for review.
 
 require "fileutils"
 require "json"
@@ -30,9 +35,10 @@ require "yaml"
 ROOT = File.expand_path("..", __dir__)
 OUT = File.join(ROOT, ".eval-out")
 
-opts = { runs: nil, base: nil, model: nil }
+opts = { runs: nil, base: nil, model: nil, guidance: File.join(ROOT, "guidance") }
 OptionParser.new do |o|
-  o.banner = "usage: bin/eval [--base REF] [--runs N] [--model MODEL] CASE.yml..."
+  o.banner = "usage: bin/eval [--guidance DIR] [--base REF] [--runs N] [--model MODEL] CASE.yml..."
+  o.on("--guidance DIR", "guidance to test") { |v| opts[:guidance] = File.expand_path(v) }
   o.on("--base REF", "also run each case on REF's guidance") { |v| opts[:base] = v }
   o.on("--runs N", Integer, "runs per case and side") { |v| opts[:runs] = v }
   o.on("--model MODEL", "model for every run") { |v| opts[:model] = v }
@@ -54,14 +60,17 @@ def words(text)
   end
 end
 
-def passed?(reply, checks)
-  return false if reply.nil?
+def passed?(run, checks)
+  return false if run.nil?
 
+  reply = run["result"].to_s
   max = checks["max_words"]
   return false if max && words(reply) > max
   return false unless Array(checks["match"]).all? { |r| reply.match?(Regexp.new(r)) }
+  return false unless Array(checks["no_match"]).none? { |r| reply.match?(Regexp.new(r)) }
 
-  Array(checks["no_match"]).none? { |r| reply.match?(Regexp.new(r)) }
+  refused = Array(run["permission_denials"]).map { |d| d.dig("tool_input", "command").to_s }
+  Array(checks["denied"]).all? { |r| refused.any? { |c| c.match?(Regexp.new(r)) } }
 end
 
 def replay(kase, guidance, model)
@@ -72,7 +81,7 @@ def replay(kase, guidance, model)
   args << kase.fetch("prompt")
   out, err, status = Open3.capture3(*args)
   warn err unless status.success?
-  JSON.parse(out)["result"]
+  JSON.parse(out)
 rescue JSON::ParserError
   warn "bin/eval: replay printed no JSON result:\n#{err}"
   nil
@@ -83,9 +92,9 @@ def side(kase, file, label, guidance, runs, model)
   dir = File.join(OUT, File.basename(file, ".yml"), label)
   FileUtils.mkdir_p(dir)
   ok = (1..runs).count do |i|
-    reply = replay(kase, guidance, model)
-    File.write(File.join(dir, "#{i}.md"), reply.to_s)
-    passed?(reply, kase["checks"] || {})
+    run = replay(kase, guidance, model)
+    File.write(File.join(dir, "#{i}.json"), JSON.pretty_generate(run))
+    passed?(run, kase["checks"] || {})
   end
   "#{ok == runs ? 'PASS' : 'FAIL'} #{ok}/#{runs}"
 end
@@ -97,7 +106,9 @@ if opts[:base]
   FileUtils.mkdir_p(cache)
   base_dir = Dir.mktmpdir("lean-guidance-base", cache)
   at_exit { FileUtils.rm_rf(base_dir) }
-  tar, status = Open3.capture2("git", "-C", ROOT, "archive", opts[:base], "guidance", binmode: true)
+  top = Open3.capture2("git", "-C", opts[:guidance], "rev-parse", "--show-toplevel").first.strip
+  rel = File.realpath(opts[:guidance]).delete_prefix("#{File.realpath(top)}/")
+  tar, status = Open3.capture2("git", "-C", top, "archive", opts[:base], rel, binmode: true)
   abort "bin/eval: git archive #{opts[:base]} failed" unless status.success?
   Open3.capture2("tar", "-x", "-C", base_dir, stdin_data: tar, binmode: true)
 end
@@ -108,7 +119,7 @@ ARGV.each do |file|
   kase = YAML.safe_load_file(file)
   runs = opts[:runs] || kase.fetch("runs", 1)
   model = opts[:model] || kase["model"]
-  before = base_dir ? side(kase, file, "before", File.join(base_dir, "guidance"), runs, model) : ""
-  after = side(kase, file, "after", File.join(ROOT, "guidance"), runs, model)
+  before = base_dir ? side(kase, file, "before", File.join(base_dir, rel), runs, model) : ""
+  after = side(kase, file, "after", opts[:guidance], runs, model)
   puts "| #{kase.fetch('question')} | #{before} | #{after} |"
 end

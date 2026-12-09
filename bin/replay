@@ -6,8 +6,9 @@
 #   bin/replay [--guidance DIR] [--hooks] [--scratch DIR] [--] CLAUDE_ARGS...
 #
 #   --guidance DIR  the guidance to load (default: guidance/ beside this
-#                   script). Its CLAUDE.md and rules/*.md are appended to
-#                   the system prompt; its skills/ load as a plugin.
+#                   script). Its CLAUDE.md, if any, and rules/*.md are
+#                   appended to the system prompt; its skills/ load as a
+#                   plugin.
 #   --hooks         also install the hooks in DIR/settings.example.json,
 #                   with $GUIDANCE replaced by DIR
 #   --scratch DIR   working directory the session may write (default: a
@@ -78,7 +79,9 @@ printf '{"name": "guidance", "version": "0.0.0"}\n' \
   >"$work/plugin/.claude-plugin/plugin.json"
 
 {
-  cat "$guidance/CLAUDE.md"
+  if [[ -f "$guidance/CLAUDE.md" ]]; then
+    cat "$guidance/CLAUDE.md"
+  fi
   for rule in "$guidance"/rules/*.md; do
     [[ -e "$rule" ]] || continue
     printf '\n'

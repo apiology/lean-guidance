@@ -26,8 +26,8 @@ Name one pattern per finding, safest first:
 3. **Misplaced:** guidance for one repo or language loaded globally.
    Scope it with `paths:` or move it to that repo.
 4. **Procedure:** step-by-step instructions in an always-loaded file.
-   Move them to a skill and leave a one-line pointer in
-   `rules/core.md`.
+   Move them to a skill and leave a one-line pointer in an
+   always-loaded rules file.
 5. **Oversized:** a skill body over 3,000 chars. Split it into a short
    `SKILL.md` plus reference files.
 

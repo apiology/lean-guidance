@@ -3,7 +3,7 @@
 - **Put it where it applies.** One repo: that repo's `.claude/skills/`.
   One language or file type: a skill with `paths:` globs matching only
   those files. All projects: `skills/<name>/SKILL.md` plus a one-line
-  pointer in `rules/core.md`.
+  pointer in an always-loaded rules file.
 - **The description is the trigger, at most 150 chars**: the situation
   and the action. It loads in every session's skill listing, so every
   character costs context.
