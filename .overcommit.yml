@@ -1,0 +1,34 @@
+# Checks every guidance change runs before commit. Custom hooks live in
+# .git-hooks/pre_commit/. Install with `overcommit --install`, then
+# `overcommit --sign` and `overcommit --sign pre-commit`.
+---
+PreCommit:
+  SkillSize:
+    enabled: true
+    description: 'Check skill descriptions and bodies against skill-authoring limits'
+    include:
+      - 'guidance/skills/*/SKILL.md'
+  GuidanceBudget:
+    enabled: true
+    description: 'Check what every session loads against its token budget'
+    include:
+      - 'guidance/**/*'
+  PrivateTerms:
+    enabled: true
+    description: 'Refuse terms listed in .git/info/private-terms'
+  HookTests:
+    enabled: true
+    description: 'Run the tests beside each guidance hook'
+    include:
+      - 'guidance/hooks/*'
+  ShellCheck:
+    enabled: true
+    on_warn: fail
+    include:
+      - 'bin/replay'
+      - '**/*.sh'
+  YamlLint:
+    enabled: true
+    on_warn: fail
+  TrailingWhitespace:
+    enabled: true

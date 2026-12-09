@@ -1,0 +1,23 @@
+---
+name: CI
+"on":
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Hook tests
+        run: for t in guidance/hooks/*-test.py; do python3 "$t"; done
+      - name: Guidance budget
+        run: bin/measure --static --check
+      - name: Script syntax
+        run: |
+          ruby -c bin/eval bin/measure .git-hooks/pre_commit/*.rb
+          bash -n bin/replay
+          shellcheck bin/replay

@@ -1,0 +1,91 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Estimate the tokens (chars / 4) of guidance a session loads.
+#
+#   bin/measure [--guidance DIR] [--transcripts DIR] [--static] [--check]
+#
+#   --guidance DIR     guidance to measure (default: guidance/ beside bin/)
+#   --transcripts DIR  session transcripts (*.jsonl, any depth) to weight
+#                      invoked skills by how often recent sessions used
+#                      them; default ${CLAUDE_CONFIG_DIR:-~/.claude}/projects
+#   --static           skip transcripts; measure only what always loads
+#   --check            exit 1 if a budget is over its target
+#
+# Always loaded: CLAUDE.md, rules without `paths:`, and each skill's name
+# and description in the skill listing. A rule with `paths:` loads only
+# once a matching file is read, so it is left out.
+
+require "json"
+require "optparse"
+require "yaml"
+
+ALWAYS_TARGET = 8_000
+INVOKED_TARGET = 6_000
+SESSIONS = 50
+
+opts = {
+  guidance: File.expand_path("../guidance", __dir__),
+  transcripts: File.join(ENV.fetch("CLAUDE_CONFIG_DIR", File.expand_path("~/.claude")), "projects"),
+  check: false,
+  static: false,
+}
+OptionParser.new do |o|
+  o.on("--guidance DIR") { |v| opts[:guidance] = v }
+  o.on("--transcripts DIR") { |v| opts[:transcripts] = v }
+  o.on("--static") { opts[:static] = true }
+  o.on("--check") { opts[:check] = true }
+end.parse!
+
+def frontmatter(text)
+  YAML.safe_load(text[/\A---\n(.*?)\n---/m, 1].to_s) || {}
+rescue Psych::Exception
+  {}
+end
+
+def tokens(chars) = chars / 4
+
+dir = opts[:guidance]
+claude_md = File.exist?("#{dir}/CLAUDE.md") ? File.size("#{dir}/CLAUDE.md") : 0
+rules = Dir["#{dir}/rules/**/*.md"].sum { |f| frontmatter(File.read(f))["paths"] ? 0 : File.size(f) }
+skills = Dir["#{dir}/skills/*/SKILL.md"]
+listing = skills.sum do |f|
+  fm = frontmatter(File.read(f))
+  fm["paths"] ? 0 : (fm["name"].to_s + fm["description"].to_s).size
+end
+
+# Skills invoked per session, by the Skill tool or a typed /name.
+names = skills.to_h { |f| [File.basename(File.dirname(f)), File.size(f)] }
+recent = opts[:static] ? [] : Dir[File.join(opts[:transcripts], "**", "*.jsonl")].max_by(SESSIONS) { |f| File.mtime(f) }
+invoked = nil
+unless recent.empty?
+  uses = Hash.new(0)
+  recent.each do |file|
+    File.foreach(file) do |line|
+      next unless line.include?('"Skill"') || line.include?("<command-name>")
+
+      line.scan(/"skill":"([\w:-]+)"|<command-name>\/?([\w:-]+)<\/command-name>/) do |a, b|
+        uses[(a || b).split(":").last] += 1
+      end
+    end
+  end
+  invoked = uses.sum { |name, n| names.fetch(name, 0) * n.fdiv(recent.size) }.round
+end
+
+always = claude_md + rules + listing
+rows = {
+  "CLAUDE.md" => claude_md,
+  "rules without paths:" => rules,
+  "skill listing" => listing,
+}
+rows.each { |k, v| puts format("%-30s %7d chars %6d tok", k, v, tokens(v)) }
+puts format("%-30s %7d chars %6d tok  (target < %d)", "ALWAYS LOADED", always, tokens(always), ALWAYS_TARGET)
+if invoked
+  puts format("%-30s %7d chars %6d tok  (target < %d, %d sessions)",
+              "INVOKED SKILLS (weighted)", invoked, tokens(invoked), INVOKED_TARGET, recent.size)
+else
+  puts "INVOKED SKILLS: #{opts[:static] ? 'skipped (--static)' : "no transcripts in #{opts[:transcripts]}"}"
+end
+
+over = tokens(always) > ALWAYS_TARGET || (invoked && tokens(invoked) > INVOKED_TARGET)
+exit(1) if opts[:check] && over
