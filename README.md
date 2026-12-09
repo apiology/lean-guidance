@@ -11,8 +11,7 @@ guidance/            what gets installed into ~/.claude
   CLAUDE.md          always loaded; short
   rules/core.md      always loaded; one line per rule, naming its skill
   skills/<name>/     loaded only when invoked; SKILL.md under 3,000 chars
-  hooks/             checks that enforce rules prose keeps missing,
-                     each with a *-test.py beside it
+  hooks/             fallback checks, each with a *-test.py beside it
   settings.example.json  hook wiring; $GUIDANCE is this directory
 bin/
   replay             run claude -p on a checkout's guidance, sandboxed
@@ -30,10 +29,14 @@ skill; the skill's body loads only when the model invokes it. A skill's
 description is its trigger and sits in every session's skill listing, so
 it is capped at 150 characters.
 
-**Hooks over prose.** When a rule keeps failing in prose and a script
-can check it, the check becomes a hook. `hooks/reply-size.py`, a Stop
-hook that blocks a reply over 150 words, is the example. A hook costs no
-context until it fires.
+**Prose first; hooks as a fallback.** A rule starts as prose. A hook is
+added only when replays show prose cannot reliably get the rule
+followed, or to guard a severe action a script can reliably catch.
+`hooks/destructive-git.py`, which asks before a force push, hard reset,
+clean or forced branch delete, is the example. A hook that fires often
+clutters the screen with a reply, a rebuke and a retry, so fix the
+prose first and keep the hook only for what replays show prose cannot
+fix.
 
 **A budget, measured.** `bin/measure` estimates what each session
 loads: under 8,000 tokens always loaded, and under 6,000 from invoked
