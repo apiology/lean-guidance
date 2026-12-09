@@ -7,7 +7,7 @@ PreCommit:
     enabled: true
     description: 'Check skill descriptions and bodies against skill-authoring limits'
     include:
-      - 'guidance/skills/*/SKILL.md'
+      - '**/skills/*/SKILL.md'
   GuidanceBudget:
     enabled: true
     description: 'Check what every session loads against its token budget'
@@ -20,7 +20,7 @@ PreCommit:
     enabled: true
     description: 'Run the tests beside each guidance hook'
     include:
-      - 'guidance/hooks/*'
+      - '**/hooks/*'
   ShellCheck:
     enabled: true
     on_warn: fail

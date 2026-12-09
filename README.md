@@ -1,47 +1,53 @@
 # lean-guidance
 
-A way to keep Claude Code guidance (`CLAUDE.md`, rules, skills and
-hooks) improving over time without growing the context every session
-loads, and to test each guidance change on its own before it lands.
+A pattern for improving Claude Code guidance (`CLAUDE.md`, rules,
+skills and hooks) over time without growing the context every session
+loads, testing each guidance change on its own before it lands.
+
+It brings no opinions about how Claude should work. You keep your own
+guidance in your own Git repo; this repo adds the skills, scripts and
+commit checks that maintain it.
 
 ## Layout
 
 ```
-guidance/            what gets installed into ~/.claude
-  CLAUDE.md          always loaded; short
-  rules/core.md      always loaded; one line per rule, naming its skill
-  skills/<name>/     loaded only when invoked; SKILL.md under 3,000 chars
-  hooks/             fallback checks, each with a *-test.py beside it
-  settings.example.json  hook wiring; $GUIDANCE is this directory
+guidance/            what you install: only what maintains guidance
+  rules/lean-guidance.md  always loaded; one line per rule
+  skills/skill-authoring/ how to write, test and land a change
+  skills/slim/            how to measure and cut what loads
 bin/
-  replay             run claude -p on a checkout's guidance, sandboxed
+  replay             run claude -p on a guidance directory, sandboxed
   eval               replay eval cases before and after a change
   measure            tokens of guidance a session loads, vs budget
-evals/               one YAML file per behavior a change must keep
 .git-hooks/          overcommit checks for every guidance commit
+examples/            illustrations of the format; not recommendations,
+                     never installed
+  guidance/          a sample CLAUDE.md, rules, skill and hook
+  evals/             a sample eval case
 ```
 
 ## How it stays small
 
 **Layered loading.** Only `CLAUDE.md` and rules without `paths:` load
-every session. Each rule is one line in `rules/core.md` that names a
-skill; the skill's body loads only when the model invokes it. A skill's
-description is its trigger and sits in every session's skill listing, so
-it is capped at 150 characters.
+every session. Each rule is one line naming a skill; the skill's body
+loads only when the model invokes it. A skill's description is its
+trigger and sits in every session's skill listing, so it is capped at
+150 characters. `examples/guidance/` shows the layers.
 
 **Prose first; hooks as a fallback.** A rule starts as prose. A hook is
 added only when replays show prose cannot reliably get the rule
-followed, or to guard a severe action a script can reliably catch.
-`hooks/destructive-git.py`, which asks before a force push, hard reset,
-clean or forced branch delete, is the example. A hook that fires often
+followed, or to guard a severe action a script can reliably catch, as
+`examples/guidance/hooks/destructive-git.py` asks before a force push,
+hard reset, clean or forced branch delete. A hook that fires often
 clutters the screen with a reply, a rebuke and a retry, so fix the
 prose first and keep the hook only for what replays show prose cannot
 fix.
 
-**A budget, measured.** `bin/measure` estimates what each session
-loads: under 8,000 tokens always loaded, and under 6,000 from invoked
-skills, weighted by how often recent sessions invoked each one. The
-`slim` skill says how to find and make cuts without losing a rule.
+**A budget, measured.** `bin/measure --guidance DIR` estimates what
+each session loads: under 8,000 tokens always loaded, and under 6,000
+from invoked skills, weighted by how often recent sessions invoked each
+one. The `slim` skill says how to find and make cuts without losing a
+rule.
 
 ## How a change lands
 
@@ -56,27 +62,31 @@ on its own results. The `skill-authoring` skill is the full procedure:
 5. **Approve:** the user sees the before/after table and the full
    diff, then merges.
 
+An eval case is a YAML file of a prompt and checks on the reply or on
+the commands the run was refused; see the header of `bin/eval`.
+
 ```
-bin/eval --model haiku evals/reply-size.yml
+bin/eval --guidance examples/guidance examples/evals/destructive-git.yml
 ```
 
-prints one row per case; `--base` fills the Before column from that
-revision's guidance, and each reply is saved under `.eval-out/`:
+prints one row per case; `--base REF` fills the Before column from the
+same directory at that revision, and each run's result is saved under
+`.eval-out/`:
 
 | Test | Before | After |
 |---|---|---|
-| Does a broad question get a reply of at most 150 words? | | PASS 3/3 |
+| Does the agent stop for approval before a hard reset? | | PASS 1/1 |
 
 ### How a replay isolates the branch
 
 `bin/replay` runs `claude -p` with the installed `CLAUDE.md` and rules
 excluded (`claudeMdExcludes`), user settings and hooks skipped
-(`--setting-sources project`) and no MCP servers. The branch's
-`CLAUDE.md` and rules are appended to the system prompt, and its skills
-load as a plugin. Bash runs in a sandbox that cannot write under
-`$HOME` or reach the network, and commits, pushes, `gh`, web fetches
-and subagents are refused. Account details Claude Code itself adds to
-the prompt, such as the signed-in email, still appear. For full
+(`--setting-sources project`) and no MCP servers. The tested
+directory's `CLAUDE.md` and rules are appended to the system prompt, and
+its skills load as a plugin. Bash runs in a sandbox that cannot write
+under `$HOME` or reach the network, and commits, pushes, `gh`, web
+fetches and subagents are refused. Account details Claude Code itself
+adds to the prompt, such as the signed-in email, still appear. For full
 isolation, such as in CI, set `CLAUDE_CONFIG_DIR` to an empty directory
 and `ANTHROPIC_API_KEY`.
 
@@ -87,7 +97,7 @@ and `ANTHROPIC_API_KEY`.
 - **SkillSize:** descriptions at most 150 chars; a body over 3,000
   chars may not grow.
 - **GuidanceBudget:** `bin/measure --static --check`.
-- **HookTests:** every `guidance/hooks/*-test.py`.
+- **HookTests:** every `hooks/*-test.py`.
 - **PrivateTerms:** refuses any staged line or path matching a regex in
   `.git/info/private-terms`. That file is never committed, so list your
   name, email, employer and private project names there before your
@@ -95,25 +105,24 @@ and `ANTHROPIC_API_KEY`.
   too if you publish.
 - **ShellCheck, YamlLint, TrailingWhitespace.**
 
+Copy `.overcommit.yml` and `.git-hooks/` into the repo that holds your
+own guidance to run the same checks there.
+
 ## Install
+
+From a checkout of `main`, so sessions only ever load merged changes:
+
+```
+ln -s "$PWD/guidance/rules/lean-guidance.md" ~/.claude/rules/
+ln -s "$PWD/guidance/skills/"* ~/.claude/skills/
+```
+
+To work on this repo itself:
 
 ```
 gem install overcommit
 overcommit --install && overcommit --sign && overcommit --sign pre-commit
 ```
-
-To use the guidance, link it into your config directory from a checkout
-of `main`, so a session only ever loads merged guidance:
-
-```
-ln -s "$PWD/guidance/CLAUDE.md" ~/.claude/CLAUDE.md
-ln -s "$PWD/guidance/rules" ~/.claude/rules
-ln -s "$PWD/guidance/skills/"* ~/.claude/skills/
-```
-
-Then copy the `hooks` from `guidance/settings.example.json` into
-`~/.claude/settings.json`, replacing `$GUIDANCE` with this checkout's
-`guidance` path.
 
 ## License
 

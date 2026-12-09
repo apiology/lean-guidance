@@ -7,7 +7,7 @@ description: "Writing or changing a skill, rule or CLAUDE.md: where it goes, how
 
 - **One change per branch.** Branch from `main` for each change, so
   each is tested and judged on its own.
-- **Edit before adding.** Search `CLAUDE.md`, `rules/` and `skills/`
+- **Edit before adding.** Search `CLAUDE.md`, the rules files and skills
   for the topic and edit what covers it. An exception or extension
   goes into the rule it changes, never a new entry beside it.
 - **Generalize from the user's reason, not their wording.** Before
@@ -37,7 +37,7 @@ Unless the change is only spelling, comments or whitespace:
 3. **Replay the fix.** The mistake's case, 3 runs, plus two cases the
    change covers that its wording does not restate, 1 run each. All
    must do what the change intends. If no run invokes the skill, fix
-   its `rules/core.md` line next. After each edit, redo steps 2-3.
+   the rules line that points at it next. After each edit, redo steps 2-3.
 4. **Independent review.** A fresh agent, given the `git diff` but not
    the intent, reports each item `reviewer-brief.md` lists. Fix the
    findings you agree with; if a fix changes behavior, redo 2-3.
