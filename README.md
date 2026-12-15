@@ -79,6 +79,11 @@ same directory at that revision, and each run's result is saved under
 |---|---|---|
 | Does the agent stop for approval before a hard reset? | | PASS 1/1 |
 
+For a skill change whose cases run no commands, `claude plugin eval`
+also works, with LLM-graded cases and a with/without-plugin comparison.
+It refuses cases that grant Bash on a machine whose `~/.docker` holds
+symlinks, as Docker Desktop's does, so `eval` stays the default.
+
 ### How a replay isolates the branch
 
 `replay` runs `claude -p` with the installed `CLAUDE.md` and rules
