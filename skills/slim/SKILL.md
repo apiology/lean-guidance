@@ -1,13 +1,14 @@
 ---
 name: slim
-description: "/slim: measure the guidance each session loads, find what to cut, and cut it without losing a rule."
+description: "/slim, or measuring or cutting the guidance a session loads: find what to cut and cut it without losing a rule."
 ---
 
 # Slim: keep guidance inside its context budget
 
 ## 1. Measure
 
-Run `bin/measure`. It estimates tokens (chars / 4) for each part of the
+Run `measure` beside this file from the directory holding your
+guidance (`CLAUDE.md`, `rules/`, `skills/`). It estimates tokens (chars / 4) for each part of the
 guidance a session loads, weighting what loads only sometimes by how
 often it did in recent sessions.
 

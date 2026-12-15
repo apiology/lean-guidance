@@ -1,6 +1,6 @@
 ---
 name: skill-authoring
-description: "Writing or changing a skill, rule or CLAUDE.md: where it goes, how long, and how to test the change before it lands."
+description: "Before editing a skill, rule or CLAUDE.md, or a mistake guidance caused: where a rule goes, how long, how to test the change."
 ---
 
 # Changing guidance
@@ -29,7 +29,8 @@ description: "Writing or changing a skill, rule or CLAUDE.md: where it goes, how
 Unless the change is only spelling, comments or whitespace:
 
 1. **Reproduce.** To fix a mistake, replay it on `main` first:
-   `bin/eval --base main evals/<case>.yml`, with the prompt that came
+   `eval` beside this file, as `eval --base main evals/<case>.yml`
+   from your guidance repo, with the prompt that came
    just before the mistake. If no run reproduces it, ask to drop the
    change.
 2. **Check size.** Run `overcommit --run`. Over a limit, cut filler
